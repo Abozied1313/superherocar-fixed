@@ -1,0 +1,58 @@
+// ═══════════════════════════════════════════════════
+// Firebase Storage Security Rules
+// انسخ هذا الملف إلى Firebase Console > Storage > Rules
+// ═══════════════════════════════════════════════════
+
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // ─── Helper Functions ──────────────────────────
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isValidImageType() {
+      return request.resource.contentType.matches('image/(jpeg|png|webp|heic|heif)');
+    }
+
+    function isValidFileSize() {
+      // الحد الأقصى 5MB للصور
+      return request.resource.size <= 5 * 1024 * 1024;
+    }
+
+    // ─── Avatars ───────────────────────────────────
+    match /avatars/{userId} {
+      // القراءة: المستخدم يقرأ صورته فقط
+      allow read: if isAuthenticated() && isOwner(userId);
+
+      // الكتابة: صورة صالحة وحجم مقبول
+      allow write: if isAuthenticated()
+        && isOwner(userId)
+        && isValidImageType()
+        && isValidFileSize();
+
+      allow delete: if isAuthenticated() && isOwner(userId);
+    }
+
+    // ─── Diagnosis Images (مؤقتة) ─────────────────
+    match /diagnosis/{userId}/{imageId} {
+      allow read:   if isAuthenticated() && isOwner(userId);
+      allow create: if isAuthenticated()
+        && isOwner(userId)
+        && isValidImageType()
+        && isValidFileSize();
+      allow delete: if isAuthenticated() && isOwner(userId);
+      allow update: if false;
+    }
+
+    // ─── منع الوصول لكل ما عدا ما سبق ───────────
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

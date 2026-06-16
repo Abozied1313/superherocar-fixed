@@ -1,0 +1,80 @@
+// ═══════════════════════════════════════════════════
+// Firebase Firestore Security Rules
+// انسخ هذا الملف إلى Firebase Console > Firestore > Rules
+// ═══════════════════════════════════════════════════
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ─── Helper Functions ──────────────────────────
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    function isValidEmail() {
+      return request.auth.token.email_verified == true;
+    }
+
+    // ─── Users Collection ──────────────────────────
+    match /users/{userId} {
+      // القراءة: المستخدم يقرأ ملفه الشخصي فقط
+      allow read: if isAuthenticated() && isOwner(userId);
+
+      // الكتابة: يكتب بياناته الشخصية فقط
+      allow create: if isAuthenticated() && isOwner(userId)
+        && request.resource.data.keys().hasAll(['uid', 'email', 'displayName'])
+        && request.resource.data.uid == userId;
+
+      allow update: if isAuthenticated() && isOwner(userId)
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'createdAt']);
+
+      allow delete: if false; // لا حذف مباشر للمستخدمين
+
+      // ─── Cars Sub-collection ────────────────────
+      match /cars/{carId} {
+        allow read:   if isAuthenticated() && isOwner(userId);
+        allow create: if isAuthenticated() && isOwner(userId)
+          && request.resource.data.keys().hasAll(['brand', 'model', 'year'])
+          && request.resource.data.brand is string
+          && request.resource.data.model is string
+          && request.resource.data.year is int
+          && request.resource.data.year >= 1990
+          && request.resource.data.year <= 2030;
+        allow update: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+      }
+
+      // ─── Maintenance Sub-collection ──────────────
+      match /maintenance/{recordId} {
+        allow read:   if isAuthenticated() && isOwner(userId);
+        allow create: if isAuthenticated() && isOwner(userId)
+          && request.resource.data.keys().hasAll(['type', 'date', 'cost'])
+          && request.resource.data.cost is number
+          && request.resource.data.cost >= 0
+          && request.resource.data.cost <= 1000000;
+        allow update: if isAuthenticated() && isOwner(userId);
+        allow delete: if isAuthenticated() && isOwner(userId);
+      }
+
+      // ─── Diagnoses Sub-collection ─────────────────
+      match /diagnoses/{diagnosisId} {
+        allow read:   if isAuthenticated() && isOwner(userId);
+        allow create: if isAuthenticated() && isOwner(userId)
+          && request.resource.data.keys().hasAll(['issue', 'severity'])
+          && request.resource.data.severity in ['critical', 'high', 'medium', 'low'];
+        allow update: if false; // التشخيصات لا تُعدَّل
+        allow delete: if isAuthenticated() && isOwner(userId);
+      }
+    }
+
+    // ─── منع الوصول لكل ما عدا ما سبق ──────────────
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

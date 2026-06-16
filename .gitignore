@@ -1,0 +1,44 @@
+# ════════════════════════════════════
+# .gitignore — Super Hero In Your Car
+# ════════════════════════════════════
+
+# Secrets — لا ترفعها أبداً
+.env
+.env.local
+.env.production
+*.keystore
+*.jks
+release.keystore
+keystore/
+
+# Node
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# Android build
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+
+# iOS
+ios/App/Pods/
+ios/App/App.xcworkspace/xcuserdata/
+
+# Vite
+.vite/
+
+# Editor
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db

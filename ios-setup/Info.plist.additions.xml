@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  ═══════════════════════════════════════════════════
+  iOS Info.plist Additions — Super Hero In Your Car
+  أضف هذه المفاتيح لملف ios/App/App/Info.plist
+  ═══════════════════════════════════════════════════
+-->
+<plist version="1.0">
+<dict>
+
+  <!-- ─── Camera Permission ─────────────────────── -->
+  <key>NSCameraUsageDescription</key>
+  <string>نحتاج للكاميرا لالتقاط صور سيارتك وتشخيص الأعطال بالذكاء الاصطناعي</string>
+
+  <!-- ─── Microphone Permission ─────────────────── -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>نحتاج للميكروفون لتسجيل أصوات السيارة وتشخيص الأعطال</string>
+
+  <!-- ─── Photo Library Permission ──────────────── -->
+  <key>NSPhotoLibraryUsageDescription</key>
+  <string>نحتاج للوصول لمكتبة الصور لاختيار صور سيارتك للتشخيص</string>
+
+  <!-- ─── Location Permission (When In Use) ──────── -->
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>نستخدم موقعك للبحث عن مراكز الخدمة والصيانة القريبة منك</string>
+
+  <!-- ─── Push Notifications ─────────────────────── -->
+  <key>UIBackgroundModes</key>
+  <array>
+    <string>remote-notification</string>
+  </array>
+
+  <!-- ─── App Transport Security ────────────────── -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <!-- السماح فقط بـ HTTPS في الإنتاج -->
+    <key>NSAllowsArbitraryLoads</key>
+    <false/>
+  </dict>
+
+  <!-- ─── Bundle Info ────────────────────────────── -->
+  <key>CFBundleIdentifier</key>
+  <string>com.superherocar.app</string>
+
+  <key>CFBundleName</key>
+  <string>Super Hero Car</string>
+
+  <key>CFBundleDisplayName</key>
+  <string>البطل الخارق</string>
+
+  <key>CFBundleShortVersionString</key>
+  <string>1.0.0</string>
+
+  <key>CFBundleVersion</key>
+  <string>1</string>
+
+  <!-- ─── Supported Orientations ────────────────── -->
+  <key>UISupportedInterfaceOrientations</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+  </array>
+
+  <key>UISupportedInterfaceOrientations~ipad</key>
+  <array>
+    <string>UIInterfaceOrientationPortrait</string>
+    <string>UIInterfaceOrientationPortraitUpsideDown</string>
+    <string>UIInterfaceOrientationLandscapeLeft</string>
+    <string>UIInterfaceOrientationLandscapeRight</string>
+  </array>
+
+</dict>
+</plist>
