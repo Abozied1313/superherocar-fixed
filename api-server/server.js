@@ -46,7 +46,7 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization'],
 }));
 
-app.use(express.json({ limit: '6mb' }));
+app.use(express.json({ limit: '10mb' }));
 
 // ─── Rate Limiting ───────────────────────────────────
 // حد عام: 100 طلب / 15 دقيقة لكل IP
@@ -269,6 +269,45 @@ ${carInfo ? `سيارة المستخدم: ${carInfo}` : ''}
   } catch (err) {
     console.error('Chat error:', err.message);
     res.status(500).json({ error: 'خطأ في المساعد الذكي. حاول مجدداً.' });
+  }
+});
+
+// ─── Route: Diagnose from Audio ───────────────────────
+const MAX_AUDIO_SIZE = 6 * 1024 * 1024; // 6MB
+
+app.post('/api/diagnose/audio', diagnosisLimiter, validateAuth, async (req, res) => {
+  try {
+    const { audioBase64, mimeType = 'audio/webm', carInfo } = req.body;
+
+    if (!audioBase64) {
+      return res.status(400).json({ error: 'ملف الصوت مطلوب' });
+    }
+
+    const base64Data = audioBase64.replace(/^data:audio\/[a-z0-9.+-]+;base64,/i, '');
+    const audioSizeBytes = (base64Data.length * 3) / 4;
+    if (audioSizeBytes > MAX_AUDIO_SIZE) {
+      return res.status(413).json({ error: 'ملف الصوت كبير جداً. الحد الأقصى 6MB' });
+    }
+
+    const prompt = `${CAR_DIAGNOSIS_PROMPT}\n${carInfo ? `معلومات السيارة: ${carInfo}\n` : ''}استمع لصوت محرك السيارة أو الصوت المرفق وشخّص العطل المحتمل بدقة.`;
+
+    const data = await callGemini(
+      [{
+        parts: [
+          { text: prompt },
+          { inline_data: { mime_type: mimeType, data: base64Data } },
+        ],
+      }],
+      { temperature: 0.3, maxOutputTokens: 1024, responseMimeType: 'application/json' }
+    );
+
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
+    const result = JSON.parse(text.replace(/```json|```/g, '').trim());
+    res.json({ success: true, result });
+
+  } catch (err) {
+    console.error('Diagnosis audio error:', err.message);
+    res.status(500).json({ error: 'فشل تحليل الصوت. حاول مجدداً.' });
   }
 });
 

@@ -104,6 +104,24 @@ export async function diagnoseFromImage(
   return data.result;
 }
 
+// ─── تشخيص من صوت ────────────────────────────────────
+export async function diagnoseFromAudio(
+  audioBase64: string,
+  mimeType: string = 'audio/webm',
+  carInfo?: string,
+  userToken?: string
+): Promise<DiagnosisResult> {
+  if (isGeminiMock) {
+    console.warn('⚠️ Gemini Mock Mode — للتطوير فقط');
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    return mockDiagnoseResults[0];
+  }
+
+  const data = await callProxyAPI('/api/diagnose/audio', { audioBase64, mimeType, carInfo }, userToken);
+  if (!data.success) throw new Error(data.error);
+  return data.result;
+}
+
 // ─── تشخيص من نص ────────────────────────────────────
 export async function diagnoseFromText(
   description: string,

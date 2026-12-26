@@ -82,7 +82,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return { success: false, error: result.error };
   }, []);
 
+  const isProduction = import.meta.env.VITE_APP_ENV === 'production';
+
   const loginAsGuest = useCallback(() => {
+    if (isProduction) {
+      return { success: false };
+    }
     setUser({
       uid: 'guest-user-id',
       email: 'guest@superherocar.com',
@@ -92,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       avatar: '',
     });
     return { success: true };
-  }, []);
+  }, [isProduction]);
 
   const logout = useCallback(async () => {
     setLoading(true);

@@ -149,12 +149,14 @@ function AppContent() {
               إنشاء حساب جديد
             </button>
             
-            <button 
-              onClick={() => loginAsGuest()}
-              className="w-full text-white/40 text-sm py-2 hover:text-white/60 transition-colors"
-            >
-              الدخول كضيف
-            </button>
+            {import.meta.env.VITE_APP_ENV !== 'production' && (
+              <button 
+                onClick={() => loginAsGuest()}
+                className="w-full text-white/40 text-sm py-2 hover:text-white/60 transition-colors"
+              >
+                الدخول كضيف
+              </button>
+            )}
           </div>
           
           {/* Footer */}

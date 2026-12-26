@@ -163,6 +163,11 @@ export function ChatPage({ t: _t, onClose }: Props) {
         </div>
       )}
 
+      {/* Disclaimer */}
+      <p className="px-4 pb-1 text-center text-[11px] text-yellow-300/70" dir="rtl">
+        ⚠️ هذا تشخيص تقديري وليس بديلاً عن فحص فني متخصص
+      </p>
+
       {/* Input */}
       <div className="p-4 border-t border-white/10">
         <div className="flex gap-2 items-end">

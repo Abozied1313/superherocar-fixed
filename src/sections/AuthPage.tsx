@@ -23,7 +23,7 @@ export function AuthPage({ onBack }: AuthPageProps) {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [agreeTerms, setAgreeTerms] = useState(false);
   
-  const { login, register, loginWithGoogle } = useAuth();
+  const { login, register, loginWithGoogle, loginAsGuest } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -317,10 +317,16 @@ export function AuthPage({ onBack }: AuthPageProps) {
         </button>
 
         {/* Guest Login */}
-        <button className="w-full mt-3 feature-card p-4 flex items-center justify-center gap-3 touch-feedback">
-          <Globe size={20} className="text-white/60" />
-          <span className="text-white/60 text-sm">الدخول كضيف</span>
-        </button>
+        {import.meta.env.VITE_APP_ENV !== 'production' && (
+          <button
+            type="button"
+            onClick={() => loginAsGuest()}
+            className="w-full mt-3 feature-card p-4 flex items-center justify-center gap-3 touch-feedback"
+          >
+            <Globe size={20} className="text-white/60" />
+            <span className="text-white/60 text-sm">الدخول كضيف</span>
+          </button>
+        )}
 
         {/* Toggle Mode */}
         <div className="text-center mt-6">

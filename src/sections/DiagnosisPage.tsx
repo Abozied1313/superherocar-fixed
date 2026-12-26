@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 import { Camera, Mic, Keyboard, CheckCircle, AlertTriangle,
          AlertOctagon, RefreshCw, Sparkles, MapPin, Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { diagnoseFromImage, diagnoseFromText, type DiagnosisResult } from '@/config/gemini';
+import { diagnoseFromImage, diagnoseFromText, diagnoseFromAudio, type DiagnosisResult } from '@/config/gemini';
 import { diagnosisService } from '@/config/firebase';
 import { useAuth } from '@/context/AuthContext';
 
@@ -89,10 +89,28 @@ export function DiagnosisPage({ t: _t }: Props) {
         mr.onstop = async () => {
           stream.getTracks().forEach(t => t.stop());
           setIsAnalyzing(true);
-          // للصوت: نرسل وصف للـ AI (Gemini audio requires Gemini 2.0)
-          const res = await diagnoseFromText('صوت غريب من السيارة عند التشغيل — دوي منخفض متكرر');
-          setResult(res);
-          setIsAnalyzing(false);
+          setError(null);
+          try {
+            const mimeType = mr.mimeType || 'audio/webm';
+            const blob = new Blob(chunks, { type: mimeType });
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+              try {
+                const audioBase64 = reader.result as string;
+                const res = await diagnoseFromAudio(audioBase64, mimeType);
+                setResult(res);
+                if (user) await diagnosisService.saveDiagnosis(user.uid, { ...res, type: 'sound' });
+              } catch (e: any) {
+                setError(e.message ?? 'فشل تحليل الصوت');
+              } finally {
+                setIsAnalyzing(false);
+              }
+            };
+            reader.readAsDataURL(blob);
+          } catch (e: any) {
+            setError(e.message ?? 'فشل قراءة التسجيل الصوتي');
+            setIsAnalyzing(false);
+          }
         };
         mr.start();
         mediaRecorderRef.current = mr;
