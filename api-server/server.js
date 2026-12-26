@@ -13,6 +13,7 @@
 const express = require('express');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
+const admin = require('firebase-admin');
 require('dotenv').config();
 
 const app = express();
@@ -22,9 +23,52 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GEMINI_MODEL   = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
 const PORT           = process.env.PORT || 3001;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
+const IS_DEV         = process.env.NODE_ENV === 'development';
 
 if (!GEMINI_API_KEY) {
   console.error('❌ GEMINI_API_KEY مفقود من .env السيرفر');
+  process.exit(1);
+}
+
+// ─── Firebase Admin SDK Initialization ───────────────
+let firebaseAdminReady = false;
+try {
+  if (!admin.apps.length) {
+    if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+      const serviceAccount = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+      admin.initializeApp({
+        credential: admin.credential.cert(serviceAccount),
+      });
+      firebaseAdminReady = true;
+    } else if (
+      process.env.FIREBASE_PROJECT_ID &&
+      process.env.FIREBASE_CLIENT_EMAIL &&
+      process.env.FIREBASE_PRIVATE_KEY
+    ) {
+      admin.initializeApp({
+        credential: admin.credential.cert({
+          projectId: process.env.FIREBASE_PROJECT_ID,
+          clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
+          privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+        }),
+      });
+      firebaseAdminReady = true;
+    } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+      admin.initializeApp({
+        credential: admin.credential.applicationDefault(),
+      });
+      firebaseAdminReady = true;
+    }
+  } else {
+    firebaseAdminReady = true;
+  }
+} catch (err) {
+  console.error('❌ فشل تهيئة Firebase Admin SDK:', err.message);
+  if (!IS_DEV) process.exit(1);
+}
+
+if (!firebaseAdminReady && !IS_DEV) {
+  console.error('❌ بيانات Firebase Admin SDK مفقودة في بيئة الإنتاج. أضف FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY أو GOOGLE_APPLICATION_CREDENTIALS.');
   process.exit(1);
 }
 
@@ -58,19 +102,21 @@ const generalLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-// حد التشخيص: 10 طلبات / دقيقة لكل IP (أشد)
+// حد التشخيص: 10 طلبات / دقيقة لكل مستخدم (أو IP في حالة عدم التوفر)
 const diagnosisLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 10,
+  keyGenerator: (req) => req.userId || req.ip,
   message: { error: 'تجاوزت حد طلبات التشخيص. انتظر دقيقة.' },
   standardHeaders: true,
   legacyHeaders: false,
 });
 
-// حد الشات: 30 رسالة / دقيقة لكل IP
+// حد الشات: 30 رسالة / دقيقة لكل مستخدم
 const chatLimiter = rateLimit({
   windowMs: 60 * 1000,
   max: 30,
+  keyGenerator: (req) => req.userId || req.ip,
   message: { error: 'تجاوزت حد رسائل الشات. انتظر دقيقة.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -78,31 +124,41 @@ const chatLimiter = rateLimit({
 
 app.use(generalLimiter);
 
-// ─── Auth Validation Middleware ───────────────────────
-// التحقق من Firebase ID Token (اختياري إذا Firebase موجود)
-// يمكن استبداله بـ JWT أو API Key للسيرفر
-function validateAuth(req, res, next) {
+// ─── Auth Validation Middleware (Firebase Admin SDK) ──
+async function validateAuth(req, res, next) {
   const authHeader = req.headers.authorization;
-  
-  // في وضع التطوير: تجاوز التحقق
-  if (process.env.NODE_ENV === 'development') {
+
+  // في وضع التطوير فقط: السماح بالتجاوز إذا لم يُرسل توكن أو لم يُضبط Firebase Admin
+  if (IS_DEV && (!authHeader || !firebaseAdminReady)) {
     req.userId = 'dev-user';
     return next();
   }
-  
+
+  if (!firebaseAdminReady) {
+    return res.status(503).json({ error: 'خدمة المصادقة غير مهيأة على السيرفر' });
+  }
+
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'مطلوب تسجيل الدخول أولاً' });
   }
 
-  // هنا يمكن إضافة Firebase Admin SDK للتحقق من الـ Token
-  // مثال: admin.auth().verifyIdToken(token)
   const token = authHeader.split(' ')[1];
-  if (!token || token.length < 20) {
-    return res.status(401).json({ error: 'رمز المصادقة غير صالح' });
+  if (!token) {
+    return res.status(401).json({ error: 'رمز المصادقة مفقود' });
   }
 
-  req.userToken = token;
-  next();
+  try {
+    const decoded = await admin.auth().verifyIdToken(token);
+    req.userId = decoded.uid;
+    req.userEmail = decoded.email || null;
+    next();
+  } catch (err) {
+    console.warn('Firebase ID token verification failed:', err.code || err.message);
+    if (err.code === 'auth/id-token-expired') {
+      return res.status(401).json({ error: 'انتهت جلسة تسجيل الدخول. أعد تسجيل الدخول.' });
+    }
+    return res.status(401).json({ error: 'رمز المصادقة غير صالح' });
+  }
 }
 
 // ─── Helper: Call Gemini API ─────────────────────────
@@ -149,7 +205,7 @@ const CAR_DIAGNOSIS_PROMPT = `أنت خبير ميكانيكا سيارات مت
 }`;
 
 // ─── Route: Diagnose from Image ───────────────────────
-app.post('/api/diagnose/image', diagnosisLimiter, validateAuth, async (req, res) => {
+app.post('/api/diagnose/image', validateAuth, diagnosisLimiter, async (req, res) => {
   try {
     const { imageBase64, carInfo } = req.body;
 
@@ -194,7 +250,7 @@ app.post('/api/diagnose/image', diagnosisLimiter, validateAuth, async (req, res)
 });
 
 // ─── Route: Diagnose from Text ────────────────────────
-app.post('/api/diagnose/text', diagnosisLimiter, validateAuth, async (req, res) => {
+app.post('/api/diagnose/text', validateAuth, diagnosisLimiter, async (req, res) => {
   try {
     const { description, carInfo } = req.body;
 
@@ -227,7 +283,7 @@ ${carInfo ? `\nمعلومات السيارة: ${carInfo}` : ''}
 });
 
 // ─── Route: Chat Assistant ────────────────────────────
-app.post('/api/chat', chatLimiter, validateAuth, async (req, res) => {
+app.post('/api/chat', validateAuth, chatLimiter, async (req, res) => {
   try {
     const { messages, carInfo } = req.body;
 
@@ -275,7 +331,7 @@ ${carInfo ? `سيارة المستخدم: ${carInfo}` : ''}
 // ─── Route: Diagnose from Audio ───────────────────────
 const MAX_AUDIO_SIZE = 6 * 1024 * 1024; // 6MB
 
-app.post('/api/diagnose/audio', diagnosisLimiter, validateAuth, async (req, res) => {
+app.post('/api/diagnose/audio', validateAuth, diagnosisLimiter, async (req, res) => {
   try {
     const { audioBase64, mimeType = 'audio/webm', carInfo } = req.body;
 

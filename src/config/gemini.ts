@@ -2,6 +2,7 @@
 // Gemini AI Client — يتصل بالـ Backend Proxy فقط
 // المفتاح يبقى على السيرفر — لا يُرسَل للـ client
 // ═══════════════════════════════════════════════════
+import { firebaseAuth } from '@/config/firebase';
 
 // رابط الـ Backend API (يُحدَّث بعنوان السيرفر الحقيقي عند النشر)
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001';
@@ -69,8 +70,20 @@ const mockDiagnoseResults: DiagnosisResult[] = [
 
 // ─── Helper: استدعاء الـ Backend API ─────────────────
 async function callProxyAPI(endpoint: string, body: object, userToken?: string): Promise<any> {
+  let token = userToken;
+  if (!token) {
+    const currentUser = firebaseAuth.getCurrentUser();
+    if (currentUser && typeof currentUser.getIdToken === 'function') {
+      token = await currentUser.getIdToken();
+    }
+  }
+
+  if (isProduction && !token) {
+    throw new Error('مطلوب تسجيل الدخول أولاً لاستخدام هذه الميزة.');
+  }
+
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (userToken) headers['Authorization'] = `Bearer ${userToken}`;
+  if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: 'POST',
