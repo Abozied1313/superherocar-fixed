@@ -74,9 +74,14 @@ if (!firebaseAdminReady && !IS_DEV) {
 }
 
 // ─── CORS ────────────────────────────────────────────
-const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173')
-  .split(',')
-  .map(o => o.trim());
+const allowedOrigins = Array.from(new Set([
+  ...(process.env.ALLOWED_ORIGINS || 'http://localhost:5173')
+    .split(',')
+    .map(o => o.trim())
+    .filter(Boolean),
+  'https://localhost',
+  'capacitor://localhost',
+]));
 
 app.use(cors({
   origin: (origin, callback) => {
