@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { 
   ChevronLeft, 
   User, 
@@ -16,10 +16,12 @@ import {
   Phone,
   MapPin,
   Edit3,
-  Check
+  Check,
+  Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/context/AuthContext';
+import { carService } from '@/config/firebase';
 import type { Language } from '@/types';
 
 interface SettingsPageProps {
@@ -72,26 +74,63 @@ export function SettingsPage({ language, onToggleLanguage, onBack }: SettingsPag
     avatar: user?.avatar || ''
   });
 
-  const [userCars] = useState<CarInfo[]>([
-    {
-      id: '1',
-      brand: 'تويوتا',
-      model: 'كامري',
-      year: 2023,
-      plateNumber: 'أ ب ج 1234',
-      mileage: 45230,
-      color: 'أبيض'
-    },
-    {
-      id: '2',
-      brand: 'هيونداي',
-      model: 'توسان',
-      year: 2021,
-      plateNumber: 'د هـ و 5678',
-      mileage: 67890,
-      color: 'أسود'
+  const [userCars, setUserCars] = useState<CarInfo[]>([]);
+  const [showAddCar, setShowAddCar] = useState(false);
+  const [carBrand, setCarBrand] = useState('');
+  const [carModel, setCarModel] = useState('');
+  const [carYear, setCarYear] = useState(String(new Date().getFullYear()));
+  const [carPlate, setCarPlate] = useState('');
+  const [carMileage, setCarMileage] = useState('');
+  const [carColor, setCarColor] = useState('');
+  const [savingCar, setSavingCar] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const loadCars = async () => {
+      if (!user?.uid) return;
+      const res = await carService.getCars(user.uid);
+      if (active && res.success && Array.isArray(res.cars)) {
+        setUserCars(res.cars as CarInfo[]);
+      }
+    };
+    loadCars();
+    return () => { active = false; };
+  }, [user?.uid]);
+
+  const handleAddCar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user?.uid || !carBrand.trim() || !carModel.trim()) return;
+    setSavingCar(true);
+    const res = await carService.addCar(user.uid, {
+      brand: carBrand.trim(),
+      model: carModel.trim(),
+      year: Number(carYear) || new Date().getFullYear(),
+      plateNumber: carPlate.trim(),
+      mileage: Number(carMileage) || 0,
+      color: carColor.trim() || 'غير محدد',
+    });
+    setSavingCar(false);
+    if (res.success) {
+      setCarBrand('');
+      setCarModel('');
+      setCarPlate('');
+      setCarMileage('');
+      setCarColor('');
+      setShowAddCar(false);
+      const updated = await carService.getCars(user.uid);
+      if (updated.success && Array.isArray(updated.cars)) {
+        setUserCars(updated.cars as CarInfo[]);
+      }
     }
-  ]);
+  };
+
+  const handleDeleteCar = async (carId: string) => {
+    if (!user?.uid) return;
+    const res = await carService.deleteCar(user.uid, carId);
+    if (res.success) {
+      setUserCars(prev => prev.filter(c => c.id !== carId));
+    }
+  };
 
   const [notifications, setNotifications] = useState({
     maintenance: true,
@@ -405,35 +444,128 @@ export function SettingsPage({ language, onToggleLanguage, onBack }: SettingsPag
               <ChevronLeft size={24} className="text-white/70" />
             </button>
             <h2 className="text-xl font-bold text-white">سياراتي</h2>
-            <button className="mr-auto w-10 h-10 rounded-xl gold-gradient flex items-center justify-center">
-              <span className="text-[#1a2744] font-bold text-xl">+</span>
+            <button
+              onClick={() => setShowAddCar(!showAddCar)}
+              className="mr-auto w-10 h-10 rounded-xl gold-gradient flex items-center justify-center"
+              aria-label="إضافة سيارة"
+            >
+              <span className="text-[#1a2744] font-bold text-xl">{showAddCar ? '×' : '+'}</span>
             </button>
           </div>
         </div>
 
         <div className="px-4 space-y-4">
-          {userCars.map((car) => (
-            <div key={car.id} className="feature-card p-4">
-              <div className="flex items-center gap-4">
-                <div className="w-16 h-16 rounded-xl bg-white/5 flex items-center justify-center">
-                  <Car size={32} className="text-[#d4a017]" />
-                </div>
-                <div className="flex-1">
-                  <h4 className="text-white font-bold">{car.brand} {car.model}</h4>
-                  <p className="text-white/50 text-sm">{car.year} • {car.color}</p>
-                  <div className="flex items-center gap-4 mt-2">
-                    <span className="text-xs text-white/40">رقم اللوحة: {car.plateNumber}</span>
-                  </div>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="text-xs text-[#d4a017]">{car.mileage.toLocaleString()} كم</span>
-                  </div>
-                </div>
-                <button className="p-2 rounded-lg bg-white/5 hover:bg-white/10">
-                  <Edit3 size={18} className="text-white/60" />
-                </button>
+          {showAddCar && (
+            <form onSubmit={handleAddCar} className="feature-card p-4 space-y-3">
+              <h4 className="text-white font-bold text-sm">إضافة سيارة جديدة</h4>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={carBrand}
+                  onChange={e => setCarBrand(e.target.value)}
+                  placeholder="الماركة (مثال: نيسان)"
+                  className="input-field text-sm"
+                  dir="rtl"
+                  required
+                />
+                <input
+                  type="text"
+                  value={carModel}
+                  onChange={e => setCarModel(e.target.value)}
+                  placeholder="الموديل (مثال: صني)"
+                  className="input-field text-sm"
+                  dir="rtl"
+                  required
+                />
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="number"
+                  min="1990"
+                  max="2030"
+                  value={carYear}
+                  onChange={e => setCarYear(e.target.value)}
+                  placeholder="السنة"
+                  className="input-field text-sm"
+                  dir="ltr"
+                  required
+                />
+                <input
+                  type="number"
+                  min="0"
+                  value={carMileage}
+                  onChange={e => setCarMileage(e.target.value)}
+                  placeholder="العداد (كم)"
+                  className="input-field text-sm"
+                  dir="ltr"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={carPlate}
+                  onChange={e => setCarPlate(e.target.value)}
+                  placeholder="رقم اللوحة (اختياري)"
+                  className="input-field text-sm"
+                  dir="rtl"
+                />
+                <input
+                  type="text"
+                  value={carColor}
+                  onChange={e => setCarColor(e.target.value)}
+                  placeholder="اللون (اختياري)"
+                  className="input-field text-sm"
+                  dir="rtl"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={savingCar}
+                className="w-full btn-primary py-2.5 text-sm disabled:opacity-50"
+              >
+                {savingCar ? 'جاري الحفظ...' : 'حفظ السيارة'}
+              </button>
+            </form>
+          )}
+
+          {userCars.length === 0 ? (
+            <div className="feature-card p-8 text-center">
+              <Car size={36} className="text-white/20 mx-auto mb-3" />
+              <p className="text-white/70 font-medium mb-1">لا توجد سيارات مسجلة بعد</p>
+              <p className="text-white/40 text-xs">اضغط على (+) لإضافة سيارتك</p>
             </div>
-          ))}
+          ) : (
+            userCars.map((car) => (
+              <div key={car.id} className="feature-card p-4">
+                <div className="flex items-center gap-4">
+                  <div className="w-16 h-16 rounded-xl bg-white/5 flex items-center justify-center">
+                    <Car size={32} className="text-[#d4a017]" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="text-white font-bold">{car.brand} {car.model}</h4>
+                    <p className="text-white/50 text-sm">{car.year} • {car.color || 'غير محدد'}</p>
+                    {car.plateNumber && (
+                      <div className="flex items-center gap-4 mt-2">
+                        <span className="text-xs text-white/40">رقم اللوحة: {car.plateNumber}</span>
+                      </div>
+                    )}
+                    {car.mileage > 0 && (
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-xs text-[#d4a017]">{Number(car.mileage).toLocaleString()} كم</span>
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    onClick={() => handleDeleteCar(car.id)}
+                    className="p-2 rounded-lg bg-white/5 hover:bg-red-500/20 text-white/60 hover:text-red-400 transition-colors"
+                    aria-label="حذف السيارة"
+                  >
+                    <Trash2 size={18} />
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
         </div>
       </div>
     );

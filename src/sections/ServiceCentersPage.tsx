@@ -18,55 +18,55 @@ interface ServiceCentersPageProps {
   t: (key: string) => string;
 }
 
-// Mock service centers
-const mockServiceCenters: ServiceCenter[] = [
+// مراكز خدمة في السوق المصري (القاهرة الكبرى)
+const egyptServiceCenters: ServiceCenter[] = [
   {
     id: '1',
-    name: 'تويوتا الرسمي - الرياض',
-    address: 'طريق الملك فهد، الرياض',
-    phone: '011-123-4567',
-    rating: 4.8,
-    reviewCount: 234,
-    location: { lat: 24.7136, lng: 46.6753 },
-    services: ['صيانة دورية', 'إصلاحات', 'قطع غيار'],
+    name: 'مركز صيانة الشروق المتكامل',
+    address: 'مدينة الشروق، طريق السويس، القاهرة',
+    phone: '0100-000-1122',
+    rating: 4.7,
+    reviewCount: 184,
+    location: { lat: 30.1219, lng: 31.6062 },
+    services: ['صيانة دورية', 'كشف أعطال بالكمبيوتر', 'عفشة وفرامل'],
     isOpen: true,
-    distance: '2.5 كم'
+    distance: 'القاهرة - الشروق'
   },
   {
     id: '2',
-    name: 'مركز الصيانة السريع',
-    address: 'شارع العليا، الرياض',
-    phone: '011-987-6543',
-    rating: 4.5,
-    reviewCount: 156,
-    location: { lat: 24.7743, lng: 46.7386 },
-    services: ['تغيير زيت', 'إطارات', 'فرامل'],
+    name: 'أوتو سيرفيس التجمع الخامس',
+    address: 'شارع التسعين الجنوبي، القاهرة الجديدة',
+    phone: '0100-000-3344',
+    rating: 4.8,
+    reviewCount: 265,
+    location: { lat: 30.0131, lng: 31.4346 },
+    services: ['تغيير زيت', 'تكييف سيارات', 'كهرباء وبطاريات'],
     isOpen: true,
-    distance: '4.2 كم'
+    distance: 'القاهرة الجديدة'
   },
   {
     id: '3',
-    name: 'ورشة الميكانيكي المحترف',
-    address: 'حي السلام، الرياض',
-    phone: '055-555-5555',
-    rating: 4.2,
-    reviewCount: 89,
-    location: { lat: 24.6828, lng: 46.6879 },
-    services: ['صيانة عامة', 'كهرباء', 'مكيف'],
-    isOpen: false,
-    distance: '6.8 كم'
+    name: 'مركز خدمة مدينة نصر السريع',
+    address: 'شارع مصطفى النحاس، مدينة نصر، القاهرة',
+    phone: '0111-000-5566',
+    rating: 4.5,
+    reviewCount: 142,
+    location: { lat: 30.0561, lng: 31.3489 },
+    services: ['صيانة عامة', 'إطارات وترصيص', 'فرامل'],
+    isOpen: true,
+    distance: 'مدينة نصر'
   },
   {
     id: '4',
-    name: 'مركز بترومين',
-    address: 'طريق الخرج، الرياض',
-    phone: '011-456-7890',
+    name: 'المعادي موتورز للصيانة المعتمدة',
+    address: 'طريق الأوتوستراد، المعادي، القاهرة',
+    phone: '0122-000-7788',
     rating: 4.6,
-    reviewCount: 312,
-    location: { lat: 24.6239, lng: 46.7231 },
-    services: ['صيانة دورية', 'إصلاحات كبرى', 'فحص شامل'],
+    reviewCount: 210,
+    location: { lat: 29.9602, lng: 31.2785 },
+    services: ['صيانة دورية', 'فحص شامل قبل الشراء', 'قطع غيار'],
     isOpen: true,
-    distance: '8.5 كم'
+    distance: 'المعادي'
   },
 ];
 
@@ -76,10 +76,15 @@ export function ServiceCentersPage({ t }: ServiceCentersPageProps) {
   const [selectedCenter, setSelectedCenter] = useState<ServiceCenter | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  const filteredCenters = mockServiceCenters.filter(center =>
+  const filteredCenters = egyptServiceCenters.filter(center =>
     center.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
     center.address.toLowerCase().includes(searchQuery.toLowerCase())
   );
+
+  const openDirections = (center: ServiceCenter) => {
+    const url = `https://www.google.com/maps/search/?api=1&query=${center.location.lat},${center.location.lng}`;
+    window.open(url, '_blank', 'noopener,noreferrer');
+  };
 
   const renderStars = (rating: number) => {
     return (
@@ -178,7 +183,10 @@ export function ServiceCentersPage({ t }: ServiceCentersPageProps) {
             <Phone size={18} />
             اتصال
           </a>
-          <button className="flex-1 btn-primary flex items-center justify-center gap-2">
+          <button
+            onClick={() => openDirections(selectedCenter)}
+            className="flex-1 btn-primary flex items-center justify-center gap-2"
+          >
             <Navigation size={18} />
             الاتجاهات
           </button>
