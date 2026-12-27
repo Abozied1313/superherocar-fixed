@@ -17,6 +17,7 @@ const admin = require('firebase-admin');
 require('dotenv').config();
 
 const app = express();
+app.set('trust proxy', 1);
 
 // ─── Config ─────────────────────────────────────────
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
@@ -372,9 +373,13 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
-// ─── Start ────────────────────────────────────────────
-app.listen(PORT, () => {
-  console.log(`✅ Super Hero Car API running on port ${PORT}`);
-  console.log(`🔑 Gemini Model: ${GEMINI_MODEL}`);
-  console.log(`🌍 Allowed Origins: ${allowedOrigins.join(', ')}`);
-});
+// ─── Start (Local / Long-Running Server) ──────────────
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log(`✅ Super Hero Car API running on port ${PORT}`);
+    console.log(`🔑 Gemini Model: ${GEMINI_MODEL}`);
+    console.log(`🌍 Allowed Origins: ${allowedOrigins.join(', ')}`);
+  });
+}
+
+module.exports = app;
