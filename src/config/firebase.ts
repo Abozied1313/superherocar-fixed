@@ -2,8 +2,9 @@ import { initializeApp } from 'firebase/app';
 import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   signOut, onAuthStateChanged, updateProfile,
-  GoogleAuthProvider, signInWithPopup
+  GoogleAuthProvider, signInWithPopup, deleteUser
 } from 'firebase/auth';
+import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check';
 import {
   getFirestore, collection, doc, setDoc, getDoc, updateDoc,
   addDoc, query, getDocs, deleteDoc, serverTimestamp, orderBy
@@ -22,15 +23,20 @@ const firebaseConfig = {
   appId:             import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-// تحديد إذا كنا سنستخدم النسخة الوهمية (Local/Mock Mode)
-const isFirebaseMock = !firebaseConfig.apiKey || 
-                       firebaseConfig.apiKey.includes('YOUR_REAL_KEY') ||
-                       firebaseConfig.projectId.includes('your-project-id');
+const isProduction = import.meta.env.VITE_APP_ENV === 'production';
+
+// تحديد إذا كنا سنستخدم النسخة الوهمية (Local/Mock Mode — للتطوير فقط)
+const isFirebaseMock = !isProduction && (
+  !firebaseConfig.apiKey ||
+  firebaseConfig.apiKey.includes('YOUR_REAL_KEY') ||
+  firebaseConfig.projectId?.includes('your-project-id')
+);
 
 let app: any = null;
 let auth: any = null;
 let db: any = null;
 let storage: any = null;
+let appCheck: any = null;
 let googleProvider: any = null;
 
 if (!isFirebaseMock) {
@@ -41,8 +47,16 @@ if (!isFirebaseMock) {
     storage    = getStorage(app);
     googleProvider = new GoogleAuthProvider();
     googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+    const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_SITE_KEY;
+    if (appCheckSiteKey && !appCheckSiteKey.includes('YOUR_RECAPTCHA')) {
+      appCheck = initializeAppCheck(app, {
+        provider: new ReCaptchaV3Provider(appCheckSiteKey),
+        isTokenAutoRefreshEnabled: true,
+      });
+    }
   } catch (e) {
-    console.error('❌ فشل تهيئة Firebase، سيتم التحويل إلى النظام المحلي (Mock):', e);
+    console.error('❌ فشل تهيئة Firebase:', e);
   }
 } else {
   console.warn('⚠️ تطبيق Firebase يعمل في الوضع الافتراضي المحلي (Local/Mock Mode) لعدم توفر بيانات الاتصال الحقيقية.');
@@ -105,6 +119,25 @@ const realFirebaseAuth = {
   },
 
   signOut:        async () => { await signOut(auth); return { success: true }; },
+  deleteAccount:  async () => {
+    try {
+      const currentUser = auth?.currentUser;
+      if (!currentUser) {
+        return { success: false, error: 'لا يوجد مستخدم مسجل حالياً' };
+      }
+      const uid = currentUser.uid;
+      const subCollections = ['cars', 'maintenance', 'diagnoses'];
+      for (const sub of subCollections) {
+        const snap = await getDocs(collection(db, 'users', uid, sub));
+        await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+      }
+      await deleteDoc(doc(db, 'users', uid));
+      await deleteUser(currentUser);
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: _mapAuthError(error.code) };
+    }
+  },
   getCurrentUser: ()         => auth ? auth.currentUser : null,
   onAuthChange:   (cb: any)  => auth ? onAuthStateChanged(auth, cb) : () => {},
 };
@@ -176,6 +209,18 @@ const mockFirebaseAuth = {
   },
 
   signOut: async () => {
+    triggerMockAuthChange(null);
+    return { success: true };
+  },
+
+  deleteAccount: async () => {
+    if (mockCurrentUser?.uid) {
+      const uid = mockCurrentUser.uid;
+      localStorage.removeItem(`mock_profile_${uid}`);
+      localStorage.removeItem(`mock_cars_${uid}`);
+      localStorage.removeItem(`mock_maintenance_${uid}`);
+      localStorage.removeItem(`mock_diagnoses_${uid}`);
+    }
     triggerMockAuthChange(null);
     return { success: true };
   },
@@ -443,6 +488,7 @@ function _mapAuthError(code: string): string {
     'auth/too-many-requests':     'محاولات كثيرة — انتظر قليلاً',
     'auth/network-request-failed':'تحقق من اتصال الإنترنت',
     'auth/popup-closed-by-user':  'تم إغلاق نافذة تسجيل الدخول',
+    'auth/requires-recent-login': 'لأسباب أمنية، يرجى تسجيل الخروج ثم تسجيل الدخول مجدداً قبل حذف الحساب',
   };
   return map[code] ?? 'حدث خطأ — حاول مجدداً';
 }
@@ -454,5 +500,5 @@ export const carService = isFirebaseMock ? mockCarService : realCarService;
 export const maintenanceService = isFirebaseMock ? mockMaintenanceService : realMaintenanceService;
 export const diagnosisService = isFirebaseMock ? mockDiagnosisService : realDiagnosisService;
 
-export { auth, db, storage };
+export { auth, db, storage, appCheck };
 export default app;

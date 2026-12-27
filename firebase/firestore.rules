@@ -33,7 +33,7 @@ service cloud.firestore {
       allow update: if isAuthenticated() && isOwner(userId)
         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid', 'createdAt']);
 
-      allow delete: if false; // لا حذف مباشر للمستخدمين
+      allow delete: if isAuthenticated() && isOwner(userId); // السماح للمستخدم بحذف حسابه وبياناته (متطلب Google Play)
 
       // ─── Cars Sub-collection ────────────────────
       match /cars/{carId} {

@@ -19,6 +19,7 @@ import {
   Check
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useAuth } from '@/context/AuthContext';
 import type { Language } from '@/types';
 
 interface SettingsPageProps {
@@ -46,16 +47,29 @@ interface CarInfo {
 }
 
 export function SettingsPage({ language, onToggleLanguage, onBack }: SettingsPageProps) {
+  const { user, logout, deleteAccount } = useAuth();
   const [activeSection, setActiveSection] = useState<'main' | 'profile' | 'cars' | 'notifications' | 'privacy' | 'about' | 'data-safety'>('main');
-  const [deletionRequested, setDeletionRequested] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
-  
+
+  const handleConfirmDeleteAccount = async () => {
+    setDeleteError(null);
+    setIsDeleting(true);
+    const result = await deleteAccount();
+    setIsDeleting(false);
+    if (!result.success) {
+      setDeleteError(result.error || 'تعذر حذف الحساب. حاول مجدداً.');
+    }
+  };
+
   const [userProfile] = useState<UserProfile>({
-    name: 'أحمد محمد',
-    email: 'ahmed.mohamed@email.com',
-    phone: '+20 123 456 7890',
-    location: 'القاهرة، مصر',
-    avatar: ''
+    name: user?.displayName || 'أحمد محمد',
+    email: user?.email || 'ahmed.mohamed@email.com',
+    phone: user?.phone || '+20 123 456 7890',
+    location: user?.location || 'القاهرة، مصر',
+    avatar: user?.avatar || ''
   });
 
   const [userCars] = useState<CarInfo[]>([
@@ -272,7 +286,10 @@ export function SettingsPage({ language, onToggleLanguage, onBack }: SettingsPag
 
         {/* Logout */}
         <div className="px-4 mt-6">
-          <button className="w-full p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center gap-2 text-red-400 hover:bg-red-500/20 transition-colors">
+          <button
+            onClick={() => logout()}
+            className="w-full p-4 rounded-xl bg-red-500/10 border border-red-500/30 flex items-center justify-center gap-2 text-red-400 hover:bg-red-500/20 transition-colors"
+          >
             <LogOut size={20} />
             <span>تسجيل الخروج</span>
           </button>
@@ -603,29 +620,53 @@ export function SettingsPage({ language, onToggleLanguage, onBack }: SettingsPag
             </div>
           </div>
 
-          {/* طلب حذف البيانات */}
+          {/* حذف الحساب والبيانات من داخل التطبيق */}
           <div className="feature-card p-4 border border-red-500/20">
             <h4 className="text-white font-bold mb-2 flex items-center gap-2">
-              <span>🗑️</span> حذف بياناتي
+              <span>🗑️</span> حذف الحساب والبيانات
             </h4>
             <p className="text-white/60 text-xs mb-4 leading-relaxed">
-              يمكنك طلب حذف جميع بياناتك من قواعد بيانات التطبيق. سيتم معالجة طلبك خلال 30 يوماً وفقاً لسياسة الخصوصية.
+              سيؤدي هذا الإجراء إلى حذف حسابك نهائياً مع جميع بيانات سياراتك وسجلات الصيانة والتشخيصات. لا يمكن التراجع عن هذا الإجراء.
             </p>
-            {deletionRequested ? (
-              <div className="bg-green-500/20 border border-green-500/30 rounded-xl p-3 text-center">
-                <p className="text-green-400 text-sm">✅ تم استلام طلب الحذف</p>
-                <p className="text-white/50 text-xs mt-1">سنتواصل معك على بريدك الإلكتروني خلال 30 يوماً</p>
+            {deleteError && (
+              <div className="mb-3 bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-center">
+                <p className="text-red-400 text-xs">{deleteError}</p>
+              </div>
+            )}
+            {showDeleteConfirm ? (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4 space-y-3">
+                <p className="text-red-300 text-xs font-medium text-center leading-relaxed">
+                  هل أنت متأكد من حذف حسابك وجميع بياناتك نهائياً؟
+                </p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => {
+                      setShowDeleteConfirm(false);
+                      setDeleteError(null);
+                    }}
+                    disabled={isDeleting}
+                    className="flex-1 py-2.5 rounded-xl bg-white/10 text-white/80 text-xs font-medium hover:bg-white/20 transition-colors disabled:opacity-50"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    onClick={handleConfirmDeleteAccount}
+                    disabled={isDeleting}
+                    className="flex-1 py-2.5 rounded-xl bg-red-600 text-white text-xs font-bold hover:bg-red-700 transition-colors disabled:opacity-50"
+                  >
+                    {isDeleting ? 'جاري الحذف...' : 'تأكيد الحذف النهائي'}
+                  </button>
+                </div>
               </div>
             ) : (
               <button
                 onClick={() => {
-                  setDeletionRequested(true);
-                  // هنا يمكن إرسال طلب لـ support@superherocar.com أو API
-                  window.open('mailto:support@superherocar.com?subject=طلب حذف البيانات&body=أطلب حذف جميع بياناتي من تطبيق Super Hero In Your Car');
+                  setDeleteError(null);
+                  setShowDeleteConfirm(true);
                 }}
                 className="w-full py-3 rounded-xl bg-red-500/20 border border-red-500/30 text-red-400 text-sm font-medium hover:bg-red-500/30 transition-colors"
               >
-                🗑️ طلب حذف جميع بياناتي
+                🗑️ حذف حسابي وجميع بياناتي نهائياً
               </button>
             )}
           </div>

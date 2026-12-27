@@ -19,6 +19,7 @@ interface AuthContextType {
   loginWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   loginAsGuest: () => { success: boolean };
   logout: () => Promise<void>;
+  deleteAccount: () => Promise<{ success: boolean; error?: string }>;
   updateUserProfile: (data: Partial<User>) => Promise<{ success: boolean; error?: string }>;
 }
 
@@ -113,6 +114,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(false);
   }, [user]);
 
+  const deleteAccount = useCallback(async () => {
+    if (!user) return { success: false, error: 'لا يوجد مستخدم مسجل حالياً' };
+
+    if (user.uid === 'guest-user-id') {
+      setUser(null);
+      return { success: true };
+    }
+
+    setLoading(true);
+    const result = await firebaseAuth.deleteAccount() as { success: boolean; error?: string };
+    setLoading(false);
+
+    if (result.success) {
+      setUser(null);
+      return { success: true };
+    }
+    return { success: false, error: result.error };
+  }, [user]);
+
   const updateUserProfile = useCallback(async (data: Partial<User>) => {
     if (!user) return { success: false, error: 'No user logged in' };
     
@@ -143,6 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginWithGoogle,
         loginAsGuest,
         logout,
+        deleteAccount,
         updateUserProfile
       }}
     >
