@@ -25,14 +25,25 @@ const GEMINI_MODEL   = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
 const PORT           = process.env.PORT || 3001;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024; // 5MB
 const IS_DEV         = process.env.NODE_ENV === 'development';
+const IS_SERVERLESS  = Boolean(process.env.VERCEL);
 
 if (!GEMINI_API_KEY) {
   console.error('❌ GEMINI_API_KEY مفقود من .env السيرفر');
-  process.exit(1);
+  if (!IS_SERVERLESS) process.exit(1);
+}
+
+function normalizePrivateKey(rawKey) {
+  if (!rawKey) return '';
+  let key = String(rawKey).trim();
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1);
+  }
+  return key.replace(/\\n/g, '\n');
 }
 
 // ─── Firebase Admin SDK Initialization ───────────────
 let firebaseAdminReady = false;
+let firebaseInitError = null;
 try {
   if (!admin.apps.length) {
     if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
@@ -48,9 +59,9 @@ try {
     ) {
       admin.initializeApp({
         credential: admin.credential.cert({
-          projectId: process.env.FIREBASE_PROJECT_ID,
-          clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-          privateKey: process.env.FIREBASE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+          projectId: process.env.FIREBASE_PROJECT_ID.trim(),
+          clientEmail: process.env.FIREBASE_CLIENT_EMAIL.trim(),
+          privateKey: normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY),
         }),
       });
       firebaseAdminReady = true;
@@ -64,13 +75,15 @@ try {
     firebaseAdminReady = true;
   }
 } catch (err) {
+  firebaseInitError = err.message;
   console.error('❌ فشل تهيئة Firebase Admin SDK:', err.message);
-  if (!IS_DEV) process.exit(1);
+  if (!IS_DEV && !IS_SERVERLESS) process.exit(1);
 }
 
 if (!firebaseAdminReady && !IS_DEV) {
+  firebaseInitError = firebaseInitError || 'Missing FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY';
   console.error('❌ بيانات Firebase Admin SDK مفقودة في بيئة الإنتاج. أضف FIREBASE_PROJECT_ID / FIREBASE_CLIENT_EMAIL / FIREBASE_PRIVATE_KEY أو GOOGLE_APPLICATION_CREDENTIALS.');
-  process.exit(1);
+  if (!IS_SERVERLESS) process.exit(1);
 }
 
 // ─── CORS ────────────────────────────────────────────
@@ -374,8 +387,22 @@ app.post('/api/diagnose/audio', validateAuth, diagnosisLimiter, async (req, res)
 });
 
 // ─── Health Check ─────────────────────────────────────
+app.get('/', (req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'superherocar-api',
+    timestamp: new Date().toISOString(),
+  });
+});
+
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({
+    status: 'ok',
+    firebaseAdminReady,
+    hasGeminiKey: Boolean(GEMINI_API_KEY),
+    firebaseInitError: firebaseAdminReady ? null : firebaseInitError,
+    timestamp: new Date().toISOString(),
+  });
 });
 
 // ─── Start (Local / Long-Running Server) ──────────────
